@@ -1,2 +1,2 @@
 # cuneiform
-A text editor written in C using notcurses
+A text editor written in C with ncurses
