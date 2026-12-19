@@ -1,52 +1,167 @@
+/* includes */
+
 #include <ncurses.h>
-#include <string.h>
+#include <cstring>
+#include <bits/stdc++.h>
+#include <string>
+#include <iostream>
+#include <unordered_map>
+
+#define CTRL_Q 0x11
+#define ENTER_KEY 10
+#define BACKSPACE 127
+
 
 #define SPLASH_STRING "Cuneiform -- v.0.0.1"
-
+/* enums */
 enum class ColorPair{
     WHITE_FOREGROUND_BLACK_BACKGROUND,
     BLACK_FOREGROUND_WHITE_BACKGROUND,
 };
 
 
-int main(){
+typedef struct row{
+    std::string row_str; //the content of the row
+    int len; //strlen
+}row;
 
+/* editorConfig */
+struct editor{
+    int screen_height, screen_width; //screen width
+    int curr_y, curr_x; //cursor positions
+
+    // std::string editor_string;
+
+    std::unordered_map<int,row> editor_rows; //content in editor represented in memory as a map of rows
+};
+
+
+
+static struct editor Editor;
+
+void addRow(int idy, std::string row_str, int len){
+    
+    row new_row = {row_str,len};
+
+    Editor.editor_rows[idy]=new_row;
+}
+
+void init(){
     initscr();
     raw();
     keypad(stdscr,TRUE);
     noecho();
     start_color();
     use_default_colors();
-
-    int screen_height, screen_width;
-    getmaxyx(stdscr,screen_height,screen_width);
-    int curr_y, curr_x;
+    // nonl();
+    // nodelay(stdscr,TRUE);
 
     init_pair(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND),COLOR_BLACK,COLOR_WHITE);
     init_pair(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND),COLOR_WHITE,COLOR_BLACK);
 
 
-    attron(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
-    mvwprintw(stdscr,screen_height*0.5,screen_width*0.5 - strlen(SPLASH_STRING)/2,SPLASH_STRING);
+    getmaxyx(stdscr,Editor.screen_height,Editor.screen_width);
+}
+
+void updateCursorPosition(int y,int x){
+
+    move(y,x); //move cursor to y and x position
+    getyx(stdscr,Editor.curr_y,Editor.curr_x); //update the cursor position in editor struct
+}
+
+void addChar(int ch){
+    addch(ch);
+    getyx(stdscr,Editor.curr_y,Editor.curr_x);
+}
+
+
+void printLanding(){
+        getyx(stdscr,Editor.curr_y,Editor.curr_x);
+        int saved_curr_y = Editor.curr_y;
+        int saved_curr_x = Editor.curr_x;
+
+        attron(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
+        mvwprintw(stdscr,Editor.screen_height*0.5,Editor.screen_width*0.5 - strlen(SPLASH_STRING)/2,SPLASH_STRING);
+
+        for (int i=0; i<Editor.screen_height; i++){
+            mvwprintw(stdscr,i,0,"~");
+        }
+        attroff(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
     
-    for (int i=0; i<screen_height; i++){
-        mvwprintw(stdscr,i,0,"~");
+    
+        attron(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
+        mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit");
+
+        getyx(stdscr,Editor.curr_y,Editor.curr_x);
+        for(int i=Editor.curr_x;i<Editor.screen_width;i++){
+            mvwprintw(stdscr,Editor.screen_height-1,i," ");
+        }
+
+        attroff(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
+
+        // move(saved_curr_y,saved_curr_x+1); //bring cursor back to editing position
+        // getyx(stdscr,Editor.curr_y,Editor.curr_x);
+
+        updateCursorPosition(saved_curr_y,saved_curr_x+1); //bring cursor back to editing position
+
+
+        refresh();
+}
+
+
+int main(){
+
+
+    //initialization
+    init();    
+    
+    int ch;
+    
+
+    printLanding();
+
+    while(ch != CTRL_Q){ //main program loop
+        ch = getch();
+        switch (ch)
+        {
+        case CTRL_Q:
+            break;
+
+        case ENTER_KEY:
+            updateCursorPosition(Editor.curr_y+1,1);
+            break;
+        case KEY_BACKSPACE:
+            if(Editor.curr_x <= 1){
+                updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.curr_y-1].len+1);
+            }
+            else{
+                updateCursorPosition(Editor.curr_y,Editor.curr_x-1);
+
+                Editor.editor_rows[Editor.curr_y].row_str.erase(Editor.editor_rows[Editor.curr_y].len);
+                Editor.editor_rows[Editor.curr_y].len--;
+                delch();
+            }
+            break;
+        default:\
+            addChar(ch);
+            Editor.editor_rows[Editor.curr_y].row_str += ch;
+            Editor.editor_rows[Editor.curr_y].len++;
+            // printw("%d",Editor.editor_rows[Editor.curr_y].len);
+
+
+
+            break;
+        }
+        
+
     }
 
-    attroff(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
 
-    attron(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
-    mvwprintw(stdscr,screen_height-1,0,"HELP: Press any key to continue");
     
-    getyx(stdscr,curr_y,curr_x);
     
-    for(int i=curr_x;i<screen_width;i++){
-        mvwprintw(stdscr,screen_height-1,i," ");
-    }
+
     
-    attroff(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
-    refresh();
-    getch();
+    
     
     
     
