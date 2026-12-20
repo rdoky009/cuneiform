@@ -33,6 +33,9 @@ struct editor{
     int screen_height, screen_width; //screen width
     int curr_y, curr_x; //cursor positions
 
+
+    int ecy, ecx; //editing cursor positions
+
     // std::string editor_string;
 
     std::unordered_map<int,row> editor_rows; //content in editor represented in memory as a map of rows
@@ -72,16 +75,20 @@ void updateCursorPosition(int y,int x){
     getyx(stdscr,Editor.curr_y,Editor.curr_x); //update the cursor position in editor struct
 }
 
+
+
 void addChar(int ch){
     addch(ch);
     getyx(stdscr,Editor.curr_y,Editor.curr_x);
 }
 
 
-void lineNumbering(){
+void lineNumbering(int start,int end){
 
-    for (int i=0; i<Editor.screen_height; i++){
-        mvwprintw(stdscr,i,0,"%4d",i+1);
+    int i = 0;
+    for (int j=start; j<end; j++){
+        mvwprintw(stdscr,i,0,"%4d",j);
+        i++;
     }
 }
 
@@ -118,14 +125,17 @@ void printLanding(){
 }
 
 void render(int y1, int y2){
-    lineNumbering();
+    lineNumbering(y1,y2);
+    
+    int j = 0;
     for(int i = y1; i<y2 ; i++){
         if(Editor.editor_rows[i].len != 0)
-            mvwprintw(stdscr,i,OFFSET,Editor.editor_rows[i].row_str.c_str());    
+            mvwprintw(stdscr,j,OFFSET,Editor.editor_rows[i].row_str.c_str());
+        j++;    
     }
 
     bottomTab();
-
+    // printw("%d:%d",y1,y2);
     refresh();
     // move(Editor.curr_y,Editor.curr_x);
 }
@@ -142,12 +152,17 @@ int main(){
     printLanding();
 
     updateCursorPosition(0,OFFSET);
+    Editor.ecx=OFFSET;
+    Editor.ecy=0;
     getch();    
     clear();
 
+    int rolling_window_start = 0 ;
+    int rolling_window_end = getmaxy(stdscr) - OFFSET_Y;
+
     while(ch != CTRL_Q){ //main program loop
-        
-        render(0,getmaxy(stdscr)-OFFSET); //TODO: get this hardcoded shit out of here smfh
+        clear();
+        render(rolling_window_start,rolling_window_end); 
         ch = getch();
         switch (ch)
         {
@@ -157,47 +172,44 @@ int main(){
             break;
 
         case ENTER_KEY:
-            if(Editor.curr_y >= getmaxy(stdscr) - OFFSET_Y){
-                // printw("h");
+            if(Editor.curr_y >= getmaxy(stdscr) - OFFSET_Y-1){
+                rolling_window_end++;
+                rolling_window_start++;
+                // printw("%d,%d",rolling_window_start,rolling_window_end);
             }
             else{
                 updateCursorPosition(Editor.curr_y+1,OFFSET);
             }
+            Editor.ecx = OFFSET;
+            Editor.ecy += 1;
             break;
         case KEY_BACKSPACE:
             if(Editor.curr_x <= OFFSET){
-                updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.curr_y-1].len+OFFSET);
+                updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
+                Editor.ecx = Editor.editor_rows[Editor.ecy-1].len+OFFSET;
+                Editor.ecy -= 1;
             }
             else{
 
-                Editor.editor_rows[Editor.curr_y].row_str.erase(Editor.editor_rows[Editor.curr_y].len-1);
-                Editor.editor_rows[Editor.curr_y].len--;
+                Editor.editor_rows[Editor.ecy].row_str.erase(Editor.editor_rows[Editor.ecy].len-1);
+                Editor.editor_rows[Editor.ecy].len--;
 
                 updateCursorPosition(Editor.curr_y,Editor.curr_x-1);
-                clrtoeol(); //erase the current line to the right of the cursor, inclusive, to the end of the current line. 
+                Editor.ecx -= 1;
+                // clrtoeol(); //erase the current line to the right of the cursor, inclusive, to the end of the current line. 
                 // delch();
             }
             break;
         default:
             // addChar(ch);
-            Editor.editor_rows[Editor.curr_y].row_str += ch;
-            Editor.editor_rows[Editor.curr_y].len++;
+            Editor.editor_rows[Editor.ecy].row_str += ch;
+            Editor.editor_rows[Editor.ecy].len++;
             updateCursorPosition(Editor.curr_y,Editor.curr_x+1);
+            Editor.ecx+=1;
             // printw("%d",Editor.editor_rows[Editor.curr_y].len);
             break;
         }
-        
-
     }
-
-
-    
-    
-
-    
-    
-    
-    
     
     endwin();
     return 0;
