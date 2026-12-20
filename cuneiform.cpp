@@ -35,6 +35,9 @@ struct editor{
 
 
     int ecy, ecx; //editing cursor positions
+    //always move the editing cursor positions when inserting or removing text, or moving around the text canvas
+    //ecx represents the position index of the characters of the string in memory
+    //ecy represents the index of the string, which is in relation to its row
 
     // std::string editor_string;
 
@@ -96,7 +99,7 @@ void bottomTab(){
         int saved_curr_y = Editor.curr_y;
         int saved_curr_x = Editor.curr_x;
         attron(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
-        mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit | Cursor position: %d,%d",Editor.curr_y,Editor.curr_x);
+        mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit | Cursor position: %d,%d | ECY: %d, ECX: %d",Editor.curr_y,Editor.curr_x,Editor.ecy,Editor.ecx);
 
 
         getyx(stdscr,Editor.curr_y,Editor.curr_x);
@@ -130,7 +133,7 @@ void render(int y1, int y2){
     int j = 0;
     for(int i = y1; i<y2 ; i++){
         if(Editor.editor_rows[i].len != 0)
-            mvwprintw(stdscr,j,OFFSET,Editor.editor_rows[i].row_str.c_str());
+            mvwprintw(stdscr,j,OFFSET,"%s",Editor.editor_rows[i].row_str.c_str());
         j++;    
     }
 
@@ -152,7 +155,7 @@ int main(){
     printLanding();
 
     updateCursorPosition(0,OFFSET);
-    Editor.ecx=OFFSET;
+    Editor.ecx=0;
     Editor.ecy=0;
     getch();    
     clear();
@@ -167,6 +170,65 @@ int main(){
         switch (ch)
         {
 
+        // case '\033':
+        //     getch();
+        //     switch(getch()){
+        //         case 'A': //up
+        //             updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
+        //             Editor.ecx = Editor.editor_rows[Editor.ecy-1].len+OFFSET;
+        //             Editor.ecy -= 1;
+        //             break;
+        //         case 'B': //down
+        //             if (Editor.curr_x>Editor.editor_rows[Editor.ecy+1].len+OFFSET){
+        //                 updateCursorPosition(Editor.curr_y+1,Editor.editor_rows[Editor.ecy+1].len+OFFSET);
+        //                 Editor.ecx = Editor.editor_rows[Editor.ecy+1].len+OFFSET;
+        //                 Editor.ecy += 1;
+        //             } else{
+        //                 updateCursorPosition(Editor.curr_y+1,Editor.curr_x+OFFSET);
+        //                 Editor.ecx = Editor.curr_x+OFFSET;
+        //                 Editor.ecy += 1;
+        //             }
+                    
+        //         case 'C': //right 
+        //         case 'D': //down
+        //         default:
+        //             break;
+        //     }
+
+        case KEY_UP:
+            if ( Editor.curr_y == 0 && Editor.ecy != 0 ){
+                rolling_window_end--;
+                rolling_window_start--;
+                // Editor.ecx = OFFSET;
+                // Editor.ecy -= 1;
+            }
+            if ( Editor.curr_x > Editor.editor_rows[Editor.ecy-1].len ) {
+                updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
+                Editor.ecx = Editor.editor_rows[Editor.ecy-1].len;
+                Editor.ecy -= 1;
+                printw("L");
+            } else if (Editor.curr_y == 0 && Editor.ecy == 0) {
+                Editor.curr_x = 0+OFFSET;
+                Editor.ecx = 0;
+            } else{
+                updateCursorPosition(Editor.curr_y-1,Editor.curr_x);
+                Editor.ecy -=1;
+            }
+            
+            break;
+        case KEY_DOWN:
+            if (Editor.curr_x>Editor.editor_rows[Editor.ecy+1].len+OFFSET){
+                updateCursorPosition(Editor.curr_y+1,Editor.editor_rows[Editor.ecy+1].len+OFFSET);
+                Editor.ecx = Editor.editor_rows[Editor.ecy+1].len;
+                Editor.ecy += 1;
+            } else{
+                updateCursorPosition(Editor.curr_y+1,(Editor.editor_rows[Editor.ecy+1].len) == 0 ? OFFSET : Editor.curr_x);
+                // Editor.ecx = Editor.curr_x;
+                Editor.ecy += 1;
+            }
+        case KEY_RIGHT:
+        case KEY_LEFT:
+            break;
 
         case CTRL_Q:
             break;
@@ -180,13 +242,13 @@ int main(){
             else{
                 updateCursorPosition(Editor.curr_y+1,OFFSET);
             }
-            Editor.ecx = OFFSET;
+            Editor.ecx = 0;
             Editor.ecy += 1;
             break;
         case KEY_BACKSPACE:
             if(Editor.curr_x <= OFFSET){
                 updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
-                Editor.ecx = Editor.editor_rows[Editor.ecy-1].len+OFFSET;
+                Editor.ecx = Editor.editor_rows[Editor.ecy-1].len;
                 Editor.ecy -= 1;
             }
             else{
@@ -202,7 +264,14 @@ int main(){
             break;
         default:
             // addChar(ch);
-            Editor.editor_rows[Editor.ecy].row_str += ch;
+
+            if(Editor.ecx >= Editor.editor_rows[Editor.ecy].len){
+
+                Editor.editor_rows[Editor.ecy].row_str += ch;
+            }
+            else{
+                Editor.editor_rows[Editor.ecy].row_str.insert(Editor.ecx,1,ch);
+            }
             Editor.editor_rows[Editor.ecy].len++;
             updateCursorPosition(Editor.curr_y,Editor.curr_x+1);
             Editor.ecx+=1;
