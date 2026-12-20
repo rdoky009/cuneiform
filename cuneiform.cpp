@@ -13,6 +13,9 @@
 
 
 #define SPLASH_STRING "Cuneiform -- v.0.0.1"
+#define OFFSET 5
+#define OFFSET_Y 1
+
 /* enums */
 enum class ColorPair{
     WHITE_FOREGROUND_BLACK_BACKGROUND,
@@ -75,37 +78,56 @@ void addChar(int ch){
 }
 
 
-void printLanding(){
-        getyx(stdscr,Editor.curr_y,Editor.curr_x);
+void lineNumbering(){
+
+    for (int i=0; i<Editor.screen_height; i++){
+        mvwprintw(stdscr,i,0,"%4d",i+1);
+    }
+}
+
+void bottomTab(){
         int saved_curr_y = Editor.curr_y;
         int saved_curr_x = Editor.curr_x;
-
-        attron(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
-        mvwprintw(stdscr,Editor.screen_height*0.5,Editor.screen_width*0.5 - strlen(SPLASH_STRING)/2,SPLASH_STRING);
-
-        for (int i=0; i<Editor.screen_height; i++){
-            mvwprintw(stdscr,i,0,"~");
-        }
-        attroff(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
-    
-    
         attron(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
-        mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit");
+        mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit | Cursor position: %d,%d",Editor.curr_y,Editor.curr_x);
+
 
         getyx(stdscr,Editor.curr_y,Editor.curr_x);
         for(int i=Editor.curr_x;i<Editor.screen_width;i++){
             mvwprintw(stdscr,Editor.screen_height-1,i," ");
         }
-
+        
         attroff(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
+        updateCursorPosition(saved_curr_y,saved_curr_x);//bring cursor back to editing position
+}
 
-        // move(saved_curr_y,saved_curr_x+1); //bring cursor back to editing position
-        // getyx(stdscr,Editor.curr_y,Editor.curr_x);
+void printLanding(){
+        getyx(stdscr,Editor.curr_y,Editor.curr_x);
 
-        updateCursorPosition(saved_curr_y,saved_curr_x+1); //bring cursor back to editing position
+        attron(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
+        mvwprintw(stdscr,Editor.screen_height*0.5,Editor.screen_width*0.5 - strlen(SPLASH_STRING)/2,SPLASH_STRING);
+
+        // lineNumbering();
+
+        attroff(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
+        // bottomTab();
+
 
 
         refresh();
+}
+
+void render(int y1, int y2){
+    lineNumbering();
+    for(int i = y1; i<y2 ; i++){
+        if(Editor.editor_rows[i].len != 0)
+            mvwprintw(stdscr,i,OFFSET,Editor.editor_rows[i].row_str.c_str());    
+    }
+
+    bottomTab();
+
+    refresh();
+    // move(Editor.curr_y,Editor.curr_x);
 }
 
 
@@ -114,42 +136,54 @@ int main(){
 
     //initialization
     init();    
-    
     int ch;
     
 
     printLanding();
 
+    updateCursorPosition(0,OFFSET);
+    getch();    
+    clear();
+
     while(ch != CTRL_Q){ //main program loop
+        
+        render(0,getmaxy(stdscr)-OFFSET); //TODO: get this hardcoded shit out of here smfh
         ch = getch();
         switch (ch)
         {
+
+
         case CTRL_Q:
             break;
 
         case ENTER_KEY:
-            updateCursorPosition(Editor.curr_y+1,1);
-            break;
-        case KEY_BACKSPACE:
-            if(Editor.curr_x <= 1){
-                updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.curr_y-1].len+1);
+            if(Editor.curr_y >= getmaxy(stdscr) - OFFSET_Y){
+                // printw("h");
             }
             else{
-                updateCursorPosition(Editor.curr_y,Editor.curr_x-1);
-
-                Editor.editor_rows[Editor.curr_y].row_str.erase(Editor.editor_rows[Editor.curr_y].len);
-                Editor.editor_rows[Editor.curr_y].len--;
-                delch();
+                updateCursorPosition(Editor.curr_y+1,OFFSET);
             }
             break;
-        default:\
-            addChar(ch);
+        case KEY_BACKSPACE:
+            if(Editor.curr_x <= OFFSET){
+                updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.curr_y-1].len+OFFSET);
+            }
+            else{
+
+                Editor.editor_rows[Editor.curr_y].row_str.erase(Editor.editor_rows[Editor.curr_y].len-1);
+                Editor.editor_rows[Editor.curr_y].len--;
+
+                updateCursorPosition(Editor.curr_y,Editor.curr_x-1);
+                clrtoeol(); //erase the current line to the right of the cursor, inclusive, to the end of the current line. 
+                // delch();
+            }
+            break;
+        default:
+            // addChar(ch);
             Editor.editor_rows[Editor.curr_y].row_str += ch;
             Editor.editor_rows[Editor.curr_y].len++;
+            updateCursorPosition(Editor.curr_y,Editor.curr_x+1);
             // printw("%d",Editor.editor_rows[Editor.curr_y].len);
-
-
-
             break;
         }
         
