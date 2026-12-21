@@ -6,15 +6,18 @@
 #include <string>
 #include <iostream>
 #include <unordered_map>
+#include <fstream> 
+
 
 #define CTRL_Q 0x11
+#define CTRL_S 0x13
 #define ENTER_KEY 10
 #define BACKSPACE 127
 
 
 #define SPLASH_STRING "Cuneiform -- v.0.0.1"
 #define OFFSET 5
-#define OFFSET_Y 1
+#define OFFSET_Y 2
 
 /* enums */
 enum class ColorPair{
@@ -39,10 +42,13 @@ struct editor{
     //ecx represents the position index of the characters of the string in memory
     //ecy represents the index of the string, which is in relation to its row
     std::unordered_map<int,row> editor_rows; //content in editor represented in memory as a map of rows
-
+    // std::string editor_string;
 
     int rolling_window_start;
     int rolling_window_end;
+
+
+    // int lines;
 };
 
 
@@ -91,8 +97,9 @@ void lineNumbering(int start,int end){
 void bottomTab(){
         int saved_curr_y = Editor.curr_y;
         int saved_curr_x = Editor.curr_x;
+        mvwprintw(stdscr,Editor.screen_height-2,0,"Cursor position: %d,%d | ECY: %d, ECX: %d",Editor.curr_y,Editor.curr_x,Editor.ecy,Editor.ecx);
         attron(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
-        mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit | Cursor position: %d,%d | ECY: %d, ECX: %d",Editor.curr_y,Editor.curr_x,Editor.ecy,Editor.ecx);
+        mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit | Ctrl S to Save");
         getyx(stdscr,Editor.curr_y,Editor.curr_x);
         for(int i=Editor.curr_x;i<Editor.screen_width;i++){
             mvwprintw(stdscr,Editor.screen_height-1,i," ");
@@ -109,13 +116,27 @@ void printLanding(){
         refresh();
 }
 
+
 void render(){
     lineNumbering(Editor.rolling_window_start,Editor.rolling_window_end);
     int j = 0;
     for(int i = Editor.rolling_window_start; i<Editor.rolling_window_end ; i++){
-        if(Editor.editor_rows[i].len != 0)
-            mvwprintw(stdscr,j,OFFSET,"%s",Editor.editor_rows[i].row_str.c_str());
-        j++;    
+        if(Editor.editor_rows[i].len != 0){
+
+            std::string row_str = Editor.editor_rows[i].row_str.c_str();
+
+            int k = 0;
+            std::for_each(row_str.begin(),row_str.end(), [&j,&k] (char c) {
+                if (c=='\n'){
+                    j+=1;
+                }
+                else{
+                    mvwprintw(stdscr,j,k+OFFSET,"%c",c);
+                    k+=1;   
+                }
+
+            });
+        }  
     }
     bottomTab();
     refresh();
@@ -192,6 +213,32 @@ void handleArrowKey(int ch){
 }
 
 
+std::string parseFileToString(){
+    std::string parsed_file;
+    // for (auto i = Editor.editor_rows.begin(); i != Editor.editor_rows.end(); i++){
+    //     parsed_file += i->second.row_str;
+    //     parsed_file += '\n';
+    // }
+
+    // for(int i = 0; i < Editor.lines; i++){
+        
+    //     if(Editor.editor_rows[i].len==0){
+    //         continue;
+    //     }
+    //     else{
+    //         parsed_file+=Editor.editor_rows[i].row_str;
+    //     }
+    // }
+
+    return parsed_file;
+}
+
+void handleSave(std::string parsed_file){
+    std::ofstream file("default_fn.txt");
+    file << parsed_file;
+    file.close();
+}
+
 int main(){
     //initialization
     init();    
@@ -201,6 +248,7 @@ int main(){
     updateCursorPosition(0,OFFSET);
     Editor.ecx=0;
     Editor.ecy=0;
+    // Editor.max_ecy=0;
     getch();    
     clear();
     curs_set(1);
@@ -220,7 +268,11 @@ int main(){
                 handleArrowKey(ch);
             case CTRL_Q:
                 break;
+            case CTRL_S:
+                handleSave(parseFileToString());
+                break;
             case ENTER_KEY:
+                
                 if(Editor.curr_y >= Editor.screen_height - OFFSET_Y-1){
                     Editor.rolling_window_end++;
                     Editor.rolling_window_start++;
@@ -230,6 +282,7 @@ int main(){
                 else{
                     updateCursorPosition(Editor.curr_y+1,OFFSET);
                 }
+                Editor.editor_rows[Editor.ecy].row_str += '\n';
                 Editor.ecx = 0;
                 Editor.ecy += 1;
                 break;
@@ -259,6 +312,7 @@ int main(){
                 }
                 break;
             default:
+
                 if(Editor.ecx >= Editor.editor_rows[Editor.ecy].len){
                     Editor.editor_rows[Editor.ecy].row_str += ch;
                 }
