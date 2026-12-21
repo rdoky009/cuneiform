@@ -38,9 +38,6 @@ struct editor{
     //always move the editing cursor positions when inserting or removing text, or moving around the text canvas
     //ecx represents the position index of the characters of the string in memory
     //ecy represents the index of the string, which is in relation to its row
-
-    // std::string editor_string;
-
     std::unordered_map<int,row> editor_rows; //content in editor represented in memory as a map of rows
 };
 
@@ -87,7 +84,6 @@ void addChar(int ch){
 
 
 void lineNumbering(int start,int end){
-
     int i = 0;
     for (int j=start; j<end; j++){
         mvwprintw(stdscr,i,0,"%4d",j);
@@ -100,60 +96,43 @@ void bottomTab(){
         int saved_curr_x = Editor.curr_x;
         attron(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
         mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit | Cursor position: %d,%d | ECY: %d, ECX: %d",Editor.curr_y,Editor.curr_x,Editor.ecy,Editor.ecx);
-
-
         getyx(stdscr,Editor.curr_y,Editor.curr_x);
         for(int i=Editor.curr_x;i<Editor.screen_width;i++){
             mvwprintw(stdscr,Editor.screen_height-1,i," ");
         }
-        
         attroff(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
         updateCursorPosition(saved_curr_y,saved_curr_x);//bring cursor back to editing position
 }
 
 void printLanding(){
         getyx(stdscr,Editor.curr_y,Editor.curr_x);
-
         attron(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
         mvwprintw(stdscr,Editor.screen_height*0.5,Editor.screen_width*0.5 - strlen(SPLASH_STRING)/2,SPLASH_STRING);
-
-        // lineNumbering();
-
         attroff(COLOR_PAIR(static_cast<short>(ColorPair::WHITE_FOREGROUND_BLACK_BACKGROUND)));
-        // bottomTab();
-
-
-
         refresh();
 }
 
 void render(int y1, int y2){
     lineNumbering(y1,y2);
-    
     int j = 0;
     for(int i = y1; i<y2 ; i++){
         if(Editor.editor_rows[i].len != 0)
             mvwprintw(stdscr,j,OFFSET,"%s",Editor.editor_rows[i].row_str.c_str());
         j++;    
     }
-
     bottomTab();
-    // printw("%d:%d",y1,y2);
     refresh();
-    // move(Editor.curr_y,Editor.curr_x);
 }
 
+void handleArrowKey(){
+    
+}
 
 int main(){
-
-
     //initialization
     init();    
     int ch;
-    
-
     printLanding();
-
     updateCursorPosition(0,OFFSET);
     Editor.ecx=0;
     Editor.ecy=0;
@@ -169,47 +148,19 @@ int main(){
         ch = getch();
         switch (ch)
         {
-
-        // case '\033':
-        //     getch();
-        //     switch(getch()){
-        //         case 'A': //up
-        //             updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
-        //             Editor.ecx = Editor.editor_rows[Editor.ecy-1].len+OFFSET;
-        //             Editor.ecy -= 1;
-        //             break;
-        //         case 'B': //down
-        //             if (Editor.curr_x>Editor.editor_rows[Editor.ecy+1].len+OFFSET){
-        //                 updateCursorPosition(Editor.curr_y+1,Editor.editor_rows[Editor.ecy+1].len+OFFSET);
-        //                 Editor.ecx = Editor.editor_rows[Editor.ecy+1].len+OFFSET;
-        //                 Editor.ecy += 1;
-        //             } else{
-        //                 updateCursorPosition(Editor.curr_y+1,Editor.curr_x+OFFSET);
-        //                 Editor.ecx = Editor.curr_x+OFFSET;
-        //                 Editor.ecy += 1;
-        //             }
-                    
-        //         case 'C': //right 
-        //         case 'D': //down
-        //         default:
-        //             break;
-        //     }
-
         case KEY_UP:
             if ( Editor.curr_y == 0 && Editor.ecy != 0 ){
                 rolling_window_end--;
                 rolling_window_start--;
-                // Editor.ecx = OFFSET;
-                // Editor.ecy -= 1;
-            }
-            if ( Editor.curr_x > Editor.editor_rows[Editor.ecy-1].len ) {
+            } 
+            if (Editor.curr_y == 0 && Editor.ecy == 0) {
+                Editor.curr_x = 0+OFFSET;
+                Editor.ecx = 0;
+            } else if ( Editor.curr_x  > Editor.editor_rows[Editor.ecy-1].len + OFFSET) {
                 updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
                 Editor.ecx = Editor.editor_rows[Editor.ecy-1].len;
                 Editor.ecy -= 1;
                 printw("L");
-            } else if (Editor.curr_y == 0 && Editor.ecy == 0) {
-                Editor.curr_x = 0+OFFSET;
-                Editor.ecx = 0;
             } else{
                 updateCursorPosition(Editor.curr_y-1,Editor.curr_x);
                 Editor.ecy -=1;
@@ -223,11 +174,26 @@ int main(){
                 Editor.ecy += 1;
             } else{
                 updateCursorPosition(Editor.curr_y+1,(Editor.editor_rows[Editor.ecy+1].len) == 0 ? OFFSET : Editor.curr_x);
-                // Editor.ecx = Editor.curr_x;
                 Editor.ecy += 1;
             }
         case KEY_RIGHT:
+            if (Editor.curr_x - OFFSET >= Editor.editor_rows[Editor.ecy].len){
+                //do nothing
+            }
+            else{
+                //go right
+                Editor.curr_x+=1;
+                Editor.ecx +=1;
+            }
         case KEY_LEFT:
+            if (Editor.curr_x - OFFSET <= 0){
+                //do nothing
+            }
+            else{
+                //go left
+                Editor.curr_x-=1;
+                Editor.ecx -=1;
+            }
             break;
 
         case CTRL_Q:
@@ -238,6 +204,7 @@ int main(){
                 rolling_window_end++;
                 rolling_window_start++;
                 // printw("%d,%d",rolling_window_start,rolling_window_end);
+                updateCursorPosition(Editor.curr_y,OFFSET);
             }
             else{
                 updateCursorPosition(Editor.curr_y+1,OFFSET);
@@ -246,7 +213,17 @@ int main(){
             Editor.ecy += 1;
             break;
         case KEY_BACKSPACE:
-            if(Editor.curr_x <= OFFSET){
+            if ( Editor.curr_y == 0 && Editor.ecy != 0 ){
+                rolling_window_end--;
+                rolling_window_start--;
+                // Editor.ecx = OFFSET;
+                // Editor.ecy -= 1;
+            } 
+            if (Editor.curr_y == 0 && Editor.ecy == 0 && Editor.curr_x == OFFSET) {
+                Editor.curr_x = 0+OFFSET;
+                Editor.ecx = 0;
+            }
+            else if(Editor.curr_x <= OFFSET){
                 updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
                 Editor.ecx = Editor.editor_rows[Editor.ecy-1].len;
                 Editor.ecy -= 1;
@@ -258,24 +235,20 @@ int main(){
 
                 updateCursorPosition(Editor.curr_y,Editor.curr_x-1);
                 Editor.ecx -= 1;
-                // clrtoeol(); //erase the current line to the right of the cursor, inclusive, to the end of the current line. 
-                // delch();
             }
             break;
         default:
-            // addChar(ch);
-
             if(Editor.ecx >= Editor.editor_rows[Editor.ecy].len){
-
                 Editor.editor_rows[Editor.ecy].row_str += ch;
             }
             else{
                 Editor.editor_rows[Editor.ecy].row_str.insert(Editor.ecx,1,ch);
             }
+
             Editor.editor_rows[Editor.ecy].len++;
             updateCursorPosition(Editor.curr_y,Editor.curr_x+1);
             Editor.ecx+=1;
-            // printw("%d",Editor.editor_rows[Editor.curr_y].len);
+
             break;
         }
     }
