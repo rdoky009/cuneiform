@@ -48,7 +48,7 @@ struct editor{
     int rolling_window_end;
 
 
-    // int lines;
+    int lines;
 };
 
 
@@ -97,7 +97,13 @@ void lineNumbering(int start,int end){
 void bottomTab(){
         int saved_curr_y = Editor.curr_y;
         int saved_curr_x = Editor.curr_x;
-        mvwprintw(stdscr,Editor.screen_height-2,0,"Cursor position: %d,%d | ECY: %d, ECX: %d",Editor.curr_y,Editor.curr_x,Editor.ecy,Editor.ecx);
+        // std::string raw_string = (R"%s",Editor.editor_rows[Editor.ecy].row_str);
+
+        // std::for_each(raw_string.begin(),raw_string.end(),[](char c){
+        //     if c=='\':
+
+        // });
+        mvwprintw(stdscr,Editor.screen_height-2,0,"Cursor position: %d,%d | ECY: %d, ECX: %d | Raw String: %s",Editor.curr_y,Editor.curr_x,Editor.ecy,Editor.ecx, Editor.editor_rows[Editor.ecy].row_str.c_str());
         attron(COLOR_PAIR(static_cast<short>(ColorPair::BLACK_FOREGROUND_WHITE_BACKGROUND)));
         mvwprintw(stdscr,Editor.screen_height-1,0,"HELP: Ctrl Q to Quit | Ctrl S to Save");
         getyx(stdscr,Editor.curr_y,Editor.curr_x);
@@ -121,10 +127,10 @@ void render(){
     lineNumbering(Editor.rolling_window_start,Editor.rolling_window_end);
     int j = 0;
     for(int i = Editor.rolling_window_start; i<Editor.rolling_window_end ; i++){
-        if(Editor.editor_rows[i].len != 0){
+        if(Editor.editor_rows[i].len != 0 || Editor.editor_rows[i].row_str[0] == '\n'){
 
-            std::string row_str = Editor.editor_rows[i].row_str.c_str();
-
+            std::string row_str = Editor.editor_rows[i].row_str;
+            // mvwprintw(stdscr,j,OFFSET,"%s",row_str.c_str());
             int k = 0;
             std::for_each(row_str.begin(),row_str.end(), [&j,&k] (char c) {
                 if (c=='\n'){
@@ -136,7 +142,11 @@ void render(){
                 }
 
             });
-        }  
+
+        }
+        // else if(Editor.editor_rows[i].row_str[0] == '\n'){
+        //     printw("hey...");
+        // }  
     }
     bottomTab();
     refresh();
@@ -166,7 +176,9 @@ void handleArrowKey(int ch){
             
             break;
         case KEY_DOWN:
-            if (Editor.curr_y >= Editor.screen_height - OFFSET_Y-1){
+            if(Editor.ecy >= Editor.lines-1){
+                //do nothing
+            } else if (Editor.curr_y >= Editor.screen_height - OFFSET_Y-1){
                 Editor.rolling_window_end++;
                 Editor.rolling_window_start++;
                 if (Editor.curr_x>Editor.editor_rows[Editor.ecy+1].len+OFFSET){
@@ -191,7 +203,7 @@ void handleArrowKey(int ch){
         // Editor.ecx=100;
             if (Editor.ecx >= Editor.editor_rows[Editor.ecy].len){
                 //do nothing
-               
+            
             }
             else{
                 //go right
@@ -215,20 +227,12 @@ void handleArrowKey(int ch){
 
 std::string parseFileToString(){
     std::string parsed_file;
-    // for (auto i = Editor.editor_rows.begin(); i != Editor.editor_rows.end(); i++){
-    //     parsed_file += i->second.row_str;
-    //     parsed_file += '\n';
-    // }
-
-    // for(int i = 0; i < Editor.lines; i++){
+    for(int i = 0; i < Editor.lines; i++){
         
-    //     if(Editor.editor_rows[i].len==0){
-    //         continue;
-    //     }
-    //     else{
-    //         parsed_file+=Editor.editor_rows[i].row_str;
-    //     }
-    // }
+        if(Editor.editor_rows[i].len!=0 || Editor.editor_rows[i].row_str[0]=='\n'){
+            parsed_file+=Editor.editor_rows[i].row_str;
+        }
+    }
 
     return parsed_file;
 }
@@ -248,7 +252,7 @@ int main(){
     updateCursorPosition(0,OFFSET);
     Editor.ecx=0;
     Editor.ecy=0;
-    // Editor.max_ecy=0;
+    Editor.lines=1;
     getch();    
     clear();
     curs_set(1);
@@ -272,8 +276,17 @@ int main(){
                 handleSave(parseFileToString());
                 break;
             case ENTER_KEY:
-                
-                if(Editor.curr_y >= Editor.screen_height - OFFSET_Y-1){
+
+                if(Editor.ecx < Editor.editor_rows[Editor.ecy].len){
+                    Editor.rolling_window_end++;
+                    Editor.rolling_window_start++;
+                    updateCursorPosition(Editor.curr_y+1,OFFSET);
+                    Editor.editor_rows[Editor.ecy+1].row_str = std::string_view(Editor.editor_rows[Editor.ecy].row_str).substr(Editor.ecx); 
+                    Editor.editor_rows[Editor.ecy].row_str.erase(Editor.editor_rows[Editor.ecy].len-(Editor.ecx+1));
+                    Editor.editor_rows[Editor.ecy].len-= Editor.ecx+1;
+
+
+                } else if(Editor.curr_y >= Editor.screen_height - OFFSET_Y-1){
                     Editor.rolling_window_end++;
                     Editor.rolling_window_start++;
                     // printw("%d,%d",rolling_window_start,rolling_window_end);
@@ -283,10 +296,19 @@ int main(){
                     updateCursorPosition(Editor.curr_y+1,OFFSET);
                 }
                 Editor.editor_rows[Editor.ecy].row_str += '\n';
+                // Editor.editor_rows[Editor.ecy].len+=1;
                 Editor.ecx = 0;
                 Editor.ecy += 1;
+                Editor.lines+=1;
                 break;
             case KEY_BACKSPACE:
+                if(Editor.editor_rows[Editor.ecy].len != 0){
+
+                    Editor.editor_rows[Editor.ecy].row_str.erase(Editor.editor_rows[Editor.ecy].len-1);
+                    Editor.editor_rows[Editor.ecy].len--;
+                    // printw("u2");
+                }
+
                 if ( Editor.curr_y == 0 && Editor.ecy != 0 ){
                     Editor.rolling_window_end--;
                     Editor.rolling_window_start--;
@@ -301,11 +323,9 @@ int main(){
                     updateCursorPosition(Editor.curr_y-1,Editor.editor_rows[Editor.ecy-1].len+OFFSET);
                     Editor.ecx = Editor.editor_rows[Editor.ecy-1].len;
                     Editor.ecy -= 1;
+                    Editor.lines-=1;
                 }
                 else{
-
-                    Editor.editor_rows[Editor.ecy].row_str.erase(Editor.editor_rows[Editor.ecy].len-1);
-                    Editor.editor_rows[Editor.ecy].len--;
 
                     updateCursorPosition(Editor.curr_y,Editor.curr_x-1);
                     Editor.ecx -= 1;
